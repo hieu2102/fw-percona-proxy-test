@@ -1,15 +1,35 @@
 # fw-percona-proxy-test
 
-Test scripts for Valkey command compatibility, proxy endurance, and memory-leak checks for an Envoy Redis proxy (`envoy.filters.network.redis_proxy`).
+Deploy a Valkey test cluster and proxy, run command sanity and endurance workloads, and check Valkey Proxy with AddressSanitizer or Envoy with Valgrind.
 
 ## Layout
 
 | Folder | What it contains |
 |---|---|
 | [`commands_sanity/`](commands_sanity) | Functional, pub/sub, MULTI/EXEC, and negative tests for a Valkey or proxy endpoint. |
+| [`k8s/`](k8s) | Valkey Operator and backend cluster setup, plus a Docker build and kind deployment for Valkey Proxy. |
 | [`valgrind-memory-leak-scripts/`](valgrind-memory-leak-scripts) | Drives blocking, non-blocking and transaction workloads against an Envoy binary running under Valgrind to detect leaks. |
-| [`address-sanitiser-scripts/`](address-sanitiser-scripts) | Same style of workload for an Envoy build compiled with AddressSanitizer. |
-| [`endurance-test-scripts/`](endurance-test-scripts) | Long-running load (redis-benchmark-go, pub/sub churn, streams) and periodic client kills to check proxy stability over time. |
+| [`address-sanitiser-scripts/`](address-sanitiser-scripts) | Blocking and CSV-driven workloads that start an ASan-instrumented Valkey Proxy. |
+| [`endurance-test-scripts/`](endurance-test-scripts) | Load from `valkey-benchmark`, pub/sub churn, and client disconnections on Valkey primary nodes. |
+
+## Run the Valkey test environment on kind
+
+Use Docker, Helm, and a running default kind cluster. Set your `kubectl` context to that cluster and its namespace to `default` to match the bundled proxy config. Run the setup commands from the repository root. If you already have a backend, configure its address in the proxy manifest. [Backend setup](TEST_SCRIPTS.md#deploy-a-valkey-cluster-on-kubernetes) · [Proxy manifest](k8s/cr/proxy.yaml)
+
+```bash
+(cd k8s && ./deploy-valkey-cluster.sh)
+kubectl get valkeynodes
+```
+
+After the backend nodes are ready, build and deploy Valkey Proxy, then forward port `7777`.
+
+```bash
+(cd k8s && ./build-valkey-proxy.sh)
+kubectl rollout status deployment/valkey-proxy
+kubectl port-forward service/valkey-proxy 7777:7777
+```
+
+Keep the port-forward running and use `localhost:7777` in a second shell for the command sanity or endurance workloads. [Proxy deployment reference](TEST_SCRIPTS.md#deploy-valkey-proxy-on-kind)
 
 ## Command sanity tests
 
@@ -38,7 +58,9 @@ Review the scripts’ result logs for failed checks. Some suites continue after 
 
 ## Other test suites
 
-See the script reference for [Valgrind](TEST_SCRIPTS.md#valgrind-memory-leak-scripts), [AddressSanitizer](TEST_SCRIPTS.md#address-sanitiser-scripts), [Kubernetes cluster setup](TEST_SCRIPTS.md#deploy-a-valkey-cluster-on-kubernetes), and [endurance tests](TEST_SCRIPTS.md#endurance-test-scripts).
+- For AddressSanitizer, run either Bash workload from `address-sanitiser-scripts/` with `PROXY_BINARY` pointing to your ASan build of `valkey-proxy`. The local runners use port `7777` and read the bundled `proxy.conf` by default. [AddressSanitizer setup and logs](TEST_SCRIPTS.md#address-sanitiser-scripts)
+- For endurance, use `valkey-benchmark` for command and stream load, `valkey-cli` for pub/sub load, and `kubectl` for backend client disconnects. [Endurance reference](TEST_SCRIPTS.md#endurance-test-scripts)
+- The Valgrind workloads use an Envoy binary and its own configuration. [Valgrind reference](TEST_SCRIPTS.md#valgrind-memory-leak-scripts)
 
 ## License
 

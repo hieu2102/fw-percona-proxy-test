@@ -11,8 +11,9 @@ This page describes every script in the repository: what it tests, how to run it
 | [`transaction_commands.sh`](#transaction_commandssh) / [`transaction_commands_valkey8.sh`](#transaction_commands_valkey8sh) | Functional | Commands wrapped in MULTI/EXEC |
 | [`negative_testing_commands_valkey8.sh`](#negative_testing_commands_valkey8sh) | Negative | Authentication, wrong-type operations, and malformed commands |
 | [`valgrind-memory-leak-scripts/*`](#valgrind-memory-leak-scripts) | Memory | Workloads against Envoy running under Valgrind |
-| [`address-sanitiser-scripts/*`](#address-sanitiser-scripts) | Memory | Workloads against an ASan-instrumented Envoy build |
+| [`address-sanitiser-scripts/*`](#address-sanitiser-scripts) | Memory | Blocking and fixture-driven workloads against an ASan-instrumented Valkey Proxy |
 | [`k8s/deploy-valkey-cluster.sh`](#deploy-a-valkey-cluster-on-kubernetes) | Setup | Installs the Valkey Operator and deploys the benchmark cluster |
+| [`k8s/build-valkey-proxy.sh`](#deploy-valkey-proxy-on-kind) | Setup | Builds and deploys Valkey Proxy on kind |
 | [`endurance-test-scripts/*`](#endurance-test-scripts) | Endurance | Long-running benchmark, pub/sub churn, streams and periodic client kills |
 
 ## `commands_sanity/`
@@ -335,143 +336,47 @@ All three scripts check the proxy for memory leaks the same way. For each test g
 
 ## address-sanitiser-scripts/
 
-These scripts start a locally built `envoy-static` binary, which is expected to be an AddressSanitizer (ASan) build, with an `envoy.yaml` you supply. They then send Redis commands through the proxy with `redis-cli`. They check that Envoy is still running and still answers `PING`: the Python script checks before every command, and the shell script checks after every group. A crash, or a memory error that ASan turns into a crash, therefore shows up as a failure. Neither script reads the Envoy log for ASan reports, so you have to check the log yourself.
+Both Bash runners start a locally built Valkey Proxy with AddressSanitizer, send commands through it with `valkey-cli`, and terminate the proxy after the workload reaches normal cleanup.
 
-### `non_blocking_commands.py`
+Some commands run by these scripts are wrong on purpose
 
-- **Purpose**: Starts Envoy and sends a long fixed list of Redis commands through the proxy one at a time. Before every command it checks that Envoy is running and that the proxy answers `PING`. This stresses how the `redis_proxy` filter parses and routes many different command shapes.
-- **What it tests** (grouped by family below; the script runs them in a different, mixed order):
-  - Streams: XADD (MAXLEN ~, NOMKSTREAM, MINID ~, LIMIT), XRANGE (COUNT), XREVRANGE (COUNT), XLEN, XDEL, XTRIM (MAXLEN / MINID, ~, LIMIT), XGROUP (CREATE, CREATECONSUMER, SETID with ENTRIESREAD, DESTROY, DELCONSUMER, MKSTREAM), XREADGROUP (COUNT, BLOCK 5000, NOACK, multiple streams, explicit ID), XPENDING (summary, range, consumer, IDLE), XCLAIM (JUSTID, FORCE, IDLE, RETRYCOUNT, TIME), XAUTOCLAIM (COUNT, JUSTID), XINFO (STREAM, STREAM FULL, GROUPS, CONSUMERS)
-  - Sets: SADD, SMEMBERS, SREM, SMISMEMBER, SUNION, SDIFF, SINTER, SUNIONSTORE, SDIFFSTORE, SINTERSTORE
-  - Sorted sets: ZUNIONSTORE / ZINTERSTORE (WEIGHTS, AGGREGATE), ZMSCORE, ZRANGESTORE (BYSCORE, REV, LIMIT), ZUNION (WEIGHTS, AGGREGATE), ZDIFF (WITHSCORES), ZDIFFSTORE, ZINTER (WITHSCORES, WEIGHTS, AGGREGATE), ZRANDMEMBER (count, negative count, WITHSCORES)
-  - Blocking list / zset commands: BRPOPLPUSH, BZPOPMAX, BZPOPMIN, BLPOP, BRPOP, BLMOVE. Every group except BLMOVE is meant to run setup pushes first (LPUSH, RPUSH, ZADD), but see the missing-commas caveat below.
-  - Geo: GEORADIUS, GEORADIUSBYMEMBER (WITHDIST / WITHCOORD / WITHHASH, COUNT, ASC/DESC, STORE), GEOSEARCH, GEOSEARCHSTORE (FROMLONLAT / FROMMEMBER, BYBOX / BYRADIUS, ASC, COUNT, WITHDIST / WITHCOORD / WITHHASH, STOREDIST)
-  - HyperLogLog: PFMERGE
-  - Hashes: HRANDFIELD (no count, count, negative count, WITHVALUES)
-  - Strings / keys: GETDEL, GETEX (no option, EX, PX, EXAT, PXAT, PERSIST), MSETNX, SUBSTR, BITOP (AND/OR/XOR/NOT), RENAME, RENAMENX, SORT (DESC, ALPHA, LIMIT, BY, GET, STORE), KEYS, SCAN (MATCH, TYPE, COUNT), RANDOMKEY
-  - Lists: LPOS (RANK, COUNT, MAXLEN)
-  - Pub/Sub introspection: PUBSUB CHANNELS (with and without a pattern), NUMSUB, NUMPAT
-  - Scripting: SCRIPT LOAD, EXISTS, FLUSH, KILL
-  - Server / connection / admin: FLUSHALL (and ASYNC), SLOWLOG (GET, GET 10, LEN, RESET), CONFIG (GET, SET maxmemory, RESETSTAT), CLIENT (LIST, GETNAME, SETNAME, KILL, PAUSE), INFO (and INFO memory), CLUSTER (INFO, NODES, SLOTS, KEYSLOT), SELECT 0/1, HELLO (2, 3 AUTH, 3 SETNAME), UNWATCH
-- **How it runs**:
-  - The script takes no CLI arguments, environment variables or config file. Everything is hardcoded:
-    - The Envoy command is `./bazel-bin/source/exe/envoy-static -c envoy.yaml`, started in the background. Its stdout and stderr go to `envoy_logs.txt`.
-    - Proxy address: `redis-cli -p 1999`. With no `-h`, redis-cli uses its default host, 127.0.0.1. Cluster mode (`-c`) is not used.
-    - Every command runs as `redis-cli -p 1999 <command>` through `/bin/sh` (`shell=True`).
-  - Prerequisites:
-    - Python 3.6 or later, standard library only (`subprocess`, `time`, `re`, `sys`).
-    - `redis-cli` on `PATH`, plus `ps` and `grep`.
-    - An Envoy build at `bazel-bin/source/exe/envoy-static`, relative to the current directory. It should be ASan-instrumented for this suite to be useful.
-    - An `envoy.yaml` in the current directory with a `redis_proxy` listener on port 1999 pointing at your Redis cluster.
-    - Envoy must show up in `ps -ef` with the user name `root` (see Notes).
-  - Example:
+### Setup and logs
 
-    ```bash
-    cd /path/to/envoy-source        # contains bazel-bin/ and your envoy.yaml
-    python3 /path/to/address-sanitiser-scripts/non_blocking_commands.py
-    ```
+- Run from `address-sanitiser-scripts/` so the runners can source the shared logger. Use Linux with Bash, `valkey-cli`, and `ldd`. The runners require an ASan-linked `valkey-proxy` binary that shows an `asan` dependency in `ldd` output. [Shared logger](utils/logging.sh)
+- Set `PROXY_BINARY` to the path to your ASan build, or put that build on `PATH`. `PROXY_CONF` defaults to the bundled `proxy.conf`. Set `server-ip` and `server-port` to a reachable test Valkey Cluster node. The supplied config defaults to `localhost:30001` and listens on port `7777`. Both runners send commands to `localhost:7777`. [Proxy configuration](address-sanitiser-scripts/proxy.conf)
+- Startup checks use `PING` for up to 600 seconds. The runners write proxy stdout to `valkey-proxy.log` and set the ASan log prefix to `proxy_asan_build.log` in the working directory. Inspect the ASan files and console output for sanitizer reports. The runners do not parse sanitizer reports into a verdict.
+- Run the two workloads separately. Both use the same listener port and log names. Use a disposable backend because the non-blocking runner issues `FLUSHALL SYNC` before the workload.
 
-- **Pass/fail & output**:
-  - **Startup:** waits up to 600 s for an `envoy-static` process, then up to 600 s for `PONG`. If either times out, it prints `Error: Timed out ...` and then `Failed to start Envoy or connect to Redis`, and exits with code 1.
-  - **Each command:** the full health check runs first, so a dead proxy can take up to 600 s + 600 s to be noticed. Then the command runs.
-  - **What counts as a failure:** a failed health check, or anything at all written to redis-cli's **stderr**. On the first failure the script prints the report so far, ending with the failing entry, and exits with code 1.
-  - **Report:** a single line with one `<group> - Success` or `<group> - Failed` entry per command (not per group). Entries are joined by a literal `\` (backslash and space).
-  - **Success:** the report line ends with `Test completed` and the script exits with code 0.
-  - **Console noise:** every health check also prints `Debug - PS output: ...` lines.
-  - ASan findings go to `envoy_logs.txt`, and you must check them by hand.
-- **Notes / caveats**:
-  - **`envoy.yaml` is not included.** You must supply it.
-  - **Weak liveness check.** `wait_for_envoy` runs `ps -ef | grep 'envoy-static'` and accepts a match only if the regex `root\s+(\d+)\s+.*envoy-static` matches, i.e. the user column reads `root`.
-    - If neither Envoy nor the `grep` runs as `root`, the check loops until the 600 s timeout and then fails. This also happens when `ps` shows numeric UIDs.
-    - When you run the script as root, the `grep envoy-static` process matches its own pattern and satisfies the regex. The "Envoy is running" check then always passes, even if Envoy is dead. In practice, crashes are caught by the `PING` check.
-  - **Error replies don't fail the test.** The redis-cli exit code is never checked. Server error replies, such as unsupported commands, cross-slot errors or bad syntax, count as failures only if your redis-cli version writes them to stderr. Otherwise they are reported as `Success`.
-  - **Some commands are invalid as written.** They exercise the proxy's error paths rather than real behaviour. Examples:
-    - `xadd audit_log LIMIT 1000 *` (LIMIT without MAXLEN/MINID).
-    - `geosearch` / `geosearchstore ... fromlon <x> fromlat <y>` (not a valid option).
-    - `xclaim ... ID1 ID2 ID3`.
-  - **Missing commas.** In the `brpoplpush`, `bzpopmax`, `bzpopmin`, `blpop` and `brpop` groups, the setup strings and the first blocking command have no commas between them. Python joins them into one string, so each group sends one merged command:
-    - For `brpoplpush`, `blpop` and `brpop`, it becomes a single LPUSH or RPUSH with many extra values. The first blocking command (the one with timeout `0`) is never sent.
-    - For `bzpopmax` and `bzpopmin`, it becomes a single ZADD with a non-numeric score, which gets an error reply.
-    - Only the second blocking command in each group (timeout `5`) is sent on its own.
-  - **Shell interpretation.** Commands run through `/bin/sh`:
-    - These unquoted `*` arguments can be glob-expanded against files in the current directory: `*` in every XADD (`xadd <stream> * ...`), `config get *`, `keys *`, and the `user:*`, `product:*` and `user:*:notifications` patterns.
-    - In `sort user_ids BY user:*->age` and `sort user_ids GET user:*->name`, the shell treats `>` as a redirect. The commands are sent truncated as `... user:*-`, and their output goes to files named `age` and `name` in the current directory.
-  - **Blocking commands can hang.** Despite the file name, the script sends blocking commands, and there is no per-command timeout.
-    - `blmove source destination left right 0` runs after FLUSHALL, so `source` is empty. If the proxy forwards it, it can block indefinitely.
-    - The commands with timeout `5` and `XREADGROUP ... BLOCK 5000` can each block for about 5 s.
-  - **Destructive commands.** The script runs FLUSHALL (and ASYNC), SCRIPT FLUSH, SCRIPT KILL, CONFIG SET maxmemory 2GB, CONFIG RESETSTAT, SLOWLOG RESET, CLIENT KILL 127.0.0.1:52500 and CLIENT PAUSE 5000. Use a disposable cluster.
-  - **Hardcoded credentials.** `hello 3 AUTH admin StrongPassword123` uses a hardcoded placeholder username and password.
-  - **Placeholder values.** Many commands use keys or IDs that don't exist, such as `ID1 ID2 ID3` and fixed stream IDs. The aim is to exercise the proxy, not to check results.
-  - **Duplicates and dead code.**
-    - The groups `sunionstore`, `smismember` and `xclaim` each appear twice.
-    - An `xreadgroup` group is commented out.
-    - In `xreadgroup`, `"> >"` is passed as one argument, which is malformed.
-  - **Python 3.12+ warning.** `"\ ".join(...)` uses an invalid escape sequence. Python 3.12 and later print a `SyntaxWarning`, but the script still runs.
-  - **Envoy keeps running.** The script never stops Envoy, so it is still running in the background afterwards.
+```bash
+cd address-sanitiser-scripts
+PROXY_BINARY=/path/to/asan/valkey-proxy ./non_blocking_commands.sh
+```
+
+```bash
+cd address-sanitiser-scripts
+PROXY_BINARY=/path/to/asan/valkey-proxy ./blocking_commands.sh
+```
+
+### `non_blocking_commands.sh`
+
+The Bash runner loads the grouped workload from `data/non_blocking_commands.csv`. Each `#` heading starts a group, and each command line is sent through the proxy with `valkey-cli`. The fixture covers data structures, streams, pub/sub introspection, scripting, client and server commands, and some blocking commands. Some cases send invalid arguments or require data or consumer groups. [Runner](address-sanitiser-scripts/non_blocking_commands.sh) · [Workload](address-sanitiser-scripts/data/non_blocking_commands.csv)
+
+The runner discards CLI stdout and labels a command `SUCCESS` when stderr is empty. It does not compare replies or use `valkey-cli -e`, so a server error printed to stdout can appear as a success. With the default `EXIT_ON_ERROR=1`, captured stderr triggers termination of the runner before normal proxy cleanup. Set `EXIT_ON_ERROR=0` to log stderr and continue.
+
+The runner splits each fixture line on shell whitespace and can expand globs. Quotes in the fixture are passed as literal characters and do not keep multiword values together. Its process-name check uses `PROXY_BINARY_NAME`, which the script does not set.
 
 ### `blocking_commands.sh`
 
-- **Purpose**: Starts Envoy and runs four groups of commands through the proxy, focused on blocking and subscription commands: Pub/Sub, XREAD, XREADGROUP, plus a few basic commands. It checks that Envoy is alive and answering `PING` after each group. At the end it stops Envoy with SIGTERM, so ASan's exit-time output can be written to the log.
-- **What it tests**:
-  - `pubsub`:
-    1. Background `PSUBSCRIBE test_*` and `SUBSCRIBE test_channel`, each run under `timeout 5s`, with 2 s sleeps.
-    2. `PUBSUB CHANNELS`, then 5 × `PUBLISH test_channel "Message N"`.
-    3. `PUBSUB NUMSUB test_channel`, `PUBSUB NUMPAT`, `PUBSUB CHANNELS`.
-    4. `PUNSUBSCRIBE test_*`, `UNSUBSCRIBE test_channel`, then `PUBSUB CHANNELS` again.
-  - `xread`: 2 × `XADD mystream * ...`, then `XREAD COUNT 2 STREAMS mystream 0-0`, then `XREAD BLOCK 5000 COUNT 1 STREAMS mystream <id from 2nd XADD>` under `timeout 5s`.
-  - `xreadgroup`:
-    1. Setup: `XADD` plus `XGROUP CREATE ... 0-0 MKSTREAM` for `order_stream`, `notification_stream`, `sensor_data`, `event_log1`, `event_log2` and `audit_log`.
-    2. `XREADGROUP` with COUNT, BLOCK 5000 (under `timeout 5s`), NOACK, two streams with `">" ">"`, and an explicit ID `0-0`.
-  - `other`: SET, GET, HSET, HGET.
-- **How it runs**:
-  - The script takes no CLI arguments or environment variables. To change anything, edit the variables at the top of the script:
-    - `ENVOY_BINARY=./bazel-bin/source/exe/envoy-static`
-    - `ENVOY_CONFIG=envoy.yaml`
-    - `REDIS_PORT=1999`
-    - `CHANNEL=test_channel`
-    - `PATTERN=test_*`
-  - Envoy is started in the background as `$ENVOY_BINARY -c $ENVOY_CONFIG --log-level debug`. Its stdout and stderr go to `envoy_console_log.log`.
-  - Every command is sent as `redis-cli -c -h 127.0.0.1 -p $REDIS_PORT ...` (cluster mode on).
-  - Prerequisites:
-    - bash.
-    - `redis-cli`, `pgrep`, `kill`, `date` and `timeout`. `timeout` is from GNU coreutils; on macOS, install coreutils and make `timeout` available on `PATH`.
-    - The Envoy binary and an `envoy.yaml` with a `redis_proxy` listener on port 1999, both relative to the current directory.
-  - Example:
+The runner starts one proxy for four groups and checks `PING` after each group. [Runner](address-sanitiser-scripts/blocking_commands.sh)
 
-    ```bash
-    cd /path/to/envoy-source        # contains bazel-bin/ and your envoy.yaml
-    bash /path/to/address-sanitiser-scripts/blocking_commands.sh
-    ```
+| Group | Workload |
+| --- | --- |
+| Pub/sub | Starts channel and pattern subscribers with five-second timeouts. Sends five publishes plus subscription and introspection commands. Unsubscribe commands run on separate connections. |
+| XREAD | Adds entries to `mystream` and issues regular and blocking reads. |
+| XREADGROUP | Creates streams and consumer groups and exercises group reads with `COUNT`, `BLOCK`, `NOACK`, multiple streams, and an explicit ID. |
+| Basic commands | Sends `SET`, `GET`, `HSET`, and `HGET`. |
 
-- **Pass/fail & output**:
-  - **Startup:** waits up to 600 s for an `envoy-static` process (via `pgrep -f`), then up to 600 s for `PONG`.
-    - If either check fails, it prints `Error: Envoy failed to start` or `Error: Redis did not respond in time` and kills Envoy.
-    - It then prints `Error: Unable to connect to Redis` and exits with code 1.
-  - **Each command:** `execute_redis_command` makes up to 3 attempts in total, 1 s apart, whenever redis-cli exits non-zero.
-    - Each failed attempt prints `Command failed, retrying... (Attempt N)` to stdout.
-    - After the third failure it prints `Error: Redis command failed after 3 attempts: <output>` to stderr and returns 1.
-  - **After each group:** the Envoy and `PING` check runs again.
-    - If the check fails, Envoy is killed and the script prints `Error: Envoy or Redis failed after <group>`.
-    - It then prints `Error: Tests for <group> - Failed` (`Error: Tests for other commands - Failed` for the last group).
-    - The script carries on with the next group.
-  - **Shutdown:**
-    1. Sends SIGTERM to `$ENVOY_PID` and waits up to 900 s.
-    2. If Envoy hasn't stopped by then, prints `Error: Failed to terminate Envoy` and sends `kill -9`.
-    3. Prints `Completed testing for all commands - Success`.
-  - **Exit code** is 0 whenever startup succeeded, even if some groups failed. Look for `Error:` lines in the console output, and read `envoy_console_log.log` for ASan reports.
-- **Notes / caveats**:
-  - **`envoy.yaml` is not included.** You must supply it.
-  - **Command failures never fail a group.** `run_test_group` ignores the return value of the group function, so a group is reported as failed only when the post-group health check fails.
-    - Inside `pubsub`, `|| return 1` only stops the rest of the pubsub sequence early.
-    - Even that triggers only on some failures: a helper function's status comes from its last command, and several helpers end with `sleep`.
-  - **Final message is always "Success".** The last line prints `Success` regardless of earlier failures.
-  - **Unquoted `*` in XADD.** `execute_redis_command XADD <stream> * ...` passes `*` unquoted, so bash glob-expands it against the current directory. In a non-empty directory, such as the Envoy source tree, XADD receives file names instead of `*` and fails, which also affects the stream and group setup.
-  - **Garbage stream ID is possible.** `stream_id` captures all stdout of `execute_redis_command`, including any `Command failed, retrying...` lines. If that XADD fails, the following `XREAD BLOCK` gets a garbage ID.
-  - **Pattern subscriber expires early.** The `PSUBSCRIBE` client's `timeout 5s` has already expired (after about 6 s of sleeps) before the first `PUBLISH`, so pattern delivery is not really exercised. The channel subscriber is still alive for roughly the first second of publishing.
-  - **Unsubscribe doesn't touch the subscribers.** `PUNSUBSCRIBE` / `UNSUBSCRIBE` are sent on a new connection, so the background subscribers are unaffected. They end only when their `timeout 5s` expires, and their output is mixed into the console output.
-  - **Envoy is not restarted after a failed health check.** It is killed, and later groups then run against no proxy, each waiting up to 600 s for Envoy before failing.
-  - **PID can be overwritten.** `ENVOY_PID` is first set from `$!` and then replaced by the output of `pgrep -f ".*envoy-static"`. That can return several PIDs, and the final `kill` would then signal every `envoy-static` process on the host.
-  - **Unused variables.** `LOG_FILE="envoy_asan_build.log"`, `PSUB_PID` and `SUB_PID` are set but never used.
+The command helper retries CLI process failures up to three times. It invokes `valkey-cli` without `-e` and does not validate reply contents. Group health-check failures are logged, and later groups still run. Read the logs for failures even if the final completion message appears.
 
 ---
 
@@ -488,11 +393,25 @@ kubectl get valkeynodes -o wide
 
 The script installs the Valkey Operator in `valkey-operator-system` and applies the `benchmark-cluster` resource in your current namespace. Run it from `k8s/` because it uses a relative path to the manifest. The manifest requests three shards with zero replicas per shard. Check that the operator is running and the Valkey nodes are ready before starting a workload. [Deployment script](k8s/deploy-valkey-cluster.sh) · [Cluster manifest](k8s/cr/valkey-cluster.yaml)
 
-The deployment provides the Valkey backend. Configure your proxy to use that backend before running the benchmark or pub/sub scripts. Run the client-kill script from a shell with `kubectl` access to the backend namespace.
+The deployment provides the Valkey backend. Run the client-kill script from a shell with `kubectl` access to the backend namespace.
+
+## Deploy Valkey Proxy on kind
+
+Use Docker, a running default kind cluster, and a `kubectl` context pointing to that cluster. Wait for the Valkey backend to be ready first. The proxy ConfigMap points to `valkey-benchmark-cluster.default.svc.cluster.local:6379`. If the backend Service is in a different namespace or at a different address, edit `server-ip` and `server-port` before applying the manifest. [Proxy manifest](k8s/cr/proxy.yaml)
+
+Run from the repository root. The build runs inside `k8s/` because the Docker context and manifest paths are relative to the working directory.
+
+```bash
+(cd k8s && ./build-valkey-proxy.sh)
+kubectl rollout status deployment/valkey-proxy
+kubectl port-forward service/valkey-proxy 7777:7777
+```
+
+The script builds `valkey-proxy:latest` from the upstream source, loads it into kind, and applies the ConfigMap, single-replica Deployment, and ClusterIP Service. Keep the port-forward running and use `localhost:7777` in another shell for the command sanity and endurance workloads. [Build script](k8s/build-valkey-proxy.sh) · [Dockerfile](k8s/valkey-proxy.Dockerfile)
 
 ## endurance-test-scripts/
 
-Long-running load and fault-injection scripts. Each one stresses the proxy for a long time (or forever) so you can watch its memory, connection count, error rate and crash behaviour. None of them checks results automatically and none returns a pass/fail exit code. You judge the run from the logs and from the proxy's own metrics.
+Run the examples from `endurance-test-scripts/`. The workload scripts use `valkey-cli` and, for benchmarks, `valkey-benchmark`. The automation runner reports a benchmark verdict. For streams, pub/sub, and client-kill runs, use the logs and proxy metrics to assess workload failures and proxy behaviour.
 
 ### `endurance_automation.sh`
 
@@ -510,7 +429,7 @@ At startup, the script uses an unauthenticated `valkey-cli` connection to check 
 valkey-cli -h 127.0.0.1 -p 7777 XGROUP CREATE order_stream order_processors '$' MKSTREAM
 ```
 
-Each benchmark writes CSV output and diagnostics to `results_endurance/<result_prefix>_<line_number>.log`. The script waits for the jobs, reports throughput and p50 latency, and exits with status 1 if a benchmark fails. [Script](endurance-test-scripts/endurance_automation.sh)
+Each benchmark writes CSV output and diagnostics to `results_endurance/<result_prefix>_<line_number>.log`. The script waits for the jobs, reports throughput and p50 latency, and exits with status 1 if a benchmark exits nonzero or lacks the expected metrics. [Script](endurance-test-scripts/endurance_automation.sh)
 
 ### `commands.txt`
 
