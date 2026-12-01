@@ -5,7 +5,7 @@ VALKEY_HOST=localhost
 VALKEY_PORT=7777
 VALKEY_CLI_OPTS="-h ${VALKEY_HOST} -p ${VALKEY_PORT} --raw --no-auth-warning"
 VALKEY_CMD="valkey-cli ${VALKEY_CLI_OPTS}"
-TEST_FILE="$(dirname "$0")/data/non_blocking_commands.csv"
+TEST_FILE="$(dirname "$0")/../utils/data/non_blocking_commands.csv"
 PROXY_BINARY="${PROXY_BINARY:-$(which valkey-proxy)}"
 PROXY_CONF="${PROXY_CONF:-$(dirname "${0}")/proxy.conf}"
 PROXY_LOG_FILE="valkey-proxy.log"
@@ -14,7 +14,8 @@ LOG_FILE="proxy_asan_build.log"
 ASAN_OPTIONS="verbosity=2:log_path=${LOG_FILE}"
 export EXIT_ON_ERROR=${EXIT_ON_ERROR:-1}
 ## End user editable variables
-source "../utils/logging.sh"
+#shellcheck source=/dev/null
+source "$(dirname "${0}")/../utils/logging.sh"
 
 check_valkey_ping() {
     local timeout=600
