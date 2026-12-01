@@ -1,42 +1,63 @@
 #!/bin/bash
-# This file only test if valkey-cli write anything to stderr
+# This script only test if valkey-cli write anything to stderr
 ## Begin user editable variables
 VALKEY_HOST=localhost
 VALKEY_PORT=7777
 VALKEY_CLI_OPTS="-h ${VALKEY_HOST} -p ${VALKEY_PORT} --raw --no-auth-warning"
 VALKEY_CMD="valkey-cli ${VALKEY_CLI_OPTS}"
-PROXY_BINARY_NAME="valkey-proxy"
 TEST_FILE="$(dirname "$0")/data/non_blocking_commands.csv"
+PROXY_BINARY="${PROXY_BINARY:-$(which valkey-proxy)}"
+PROXY_CONF="${PROXY_CONF:-$(dirname "${0}")/proxy.conf}"
+PROXY_LOG_FILE="valkey-proxy.log"
+PROXY_PID=
+LOG_FILE="proxy_asan_build.log"
+ASAN_OPTIONS="verbosity=2:log_path=${LOG_FILE}"
 export EXIT_ON_ERROR=${EXIT_ON_ERROR:-1}
 ## End user editable variables
+source "../utils/logging.sh"
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-CYAN='\033[0;36m'
-MAGENTA='\033[0;35m'
-BOLD='\033[1m'
-DIM='\033[2m'
-NC='\033[0m'
-
-function log() {
-    CUR_TIME="$(date)"
-    case "${1}" in
-    FAILED* | ERROR*) COLOR=$RED ;;
-    PASSED* | SUCCESS*)
-        COLOR=$GREEN
-        ;;
-    INFO*)
-        COLOR=$YELLOW
-        ;;
-    DEBUG*)
-        COLOR=$DIM
-        ;;
-    esac
-    printf "${CUR_TIME} : ${COLOR}$1${NC}\n"
+check_valkey_ping() {
+    local timeout=600
+    local start_time=$(date +%s)
+    while true; do
+        if ${VALKEY_CMD} PING 2>/dev/null | grep -q "PONG"; then
+            log "INFO: Valkey cluster is responsive"
+            return 0
+        fi
+        if [ $(($(date +%s) - start_time)) -gt $timeout ]; then
+            log "ERROR: Timed out waiting for Valkey cluster to respond"
+            return 1
+        fi
+        sleep 1
+    done
+}
+check_proxy_and_ping_valkey() {
+    if ! check_valkey_ping; then
+        log "ERROR: Valkey did not respond in time"
+        return 1
+    fi
 }
 
+start_proxy() {
+    check_built_with_asan="$(ldd "${PROXY_BINARY}" | grep asan)"
+    if [[ -z "${check_built_with_asan}" ]]; then
+        log "ERROR: ${PROXY_BINARY} is not built with address sanitizer flag, exitting"
+        exit 1
+    fi
+    if [[ ! -f "${PROXY_CONF}" ]]; then
+        log "ERROR: no proxy.conf file found in '$(dirname "${PROXY_CONF}")/', exitting"
+        exit 1
+    fi
+    ASAN_OPTIONS="${ASAN_OPTIONS}" nohup "${PROXY_BINARY}" "${PROXY_CONF}" >"${PROXY_LOG_FILE}" &
+    PROXY_PID=$!
+    check_proxy_and_ping_valkey
+}
+
+kill_proxy() {
+    kill -TERM $PROXY_PID
+    wait $PROXY_PID
+    log "INFO: valkey-proxy running at PID $PROXY_PID terminated"
+}
 function check_proxy_status() {
     output="$(pgrep -c "${PROXY_BINARY_NAME}")"
     if [[ $output -eq 0 ]]; then
@@ -65,6 +86,7 @@ function run_test() {
     done
 }
 
+start_proxy
 log "INFO: Execute FLUSHALL before running tests"
 $VALKEY_CMD FLUSHALL SYNC
 
@@ -75,3 +97,4 @@ csplit -s -z -f "${tmpdir}/part_" "${TEST_FILE}" '/^#/' '{*}'
 for file in "${tmpdir}"/part_*; do
     run_test "${file}"
 done
+kill_proxy
