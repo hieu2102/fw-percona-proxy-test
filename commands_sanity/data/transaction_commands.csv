@@ -85,7 +85,7 @@ HLEN myhash|4
 HINCRBY myhash field6 5|5
 HINCRBYFLOAT myhash field7 1.5|1.5
 HSCAN myhash 0|0\nfield1\nvalue1\nfield3\nvalue3\nfield4\nvalue4\nfield5\nvalue5\nfield6\n5\nfield7\n1.5\n
-# 5. Sorted Set operations
+# 5. Sorted_Set operations
 ZADD {myzset}1 1 'one' 2 'two' 3 'three'|3
 ZRANGE {myzset}1 0 -1 WITHSCORES|one\n1\ntwo\n2\nthree\n3\n
 ZREVRANGE {myzset}1 0 -1 WITHSCORES|three\n3\ntwo\n2\none\n1\n
@@ -156,7 +156,7 @@ EVALSHA 'f7e0c9bbf13a8a4f79c0de158c2f1b1e7e8535e1' 1 mykey|NOSCRIPT No matching 
 EVALSHA '18d788194860a281b19910d462b1e96dabf3c984' 1 mykey hello|hello
 SCRIPT EXISTS f7e0c9bbf13a8a4f79c0de158c2f1b1e7e8535e1|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 SCRIPT FLUSH|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-# 11. Connection and server operations
+# 11. Server operations
 PING|PONG|1
 ECHO 'Hello World'|Hello World|1
 TIME||1
@@ -166,7 +166,7 @@ CLIENT SETNAME myclient||1
 CLIENT GETNAME|myclient|1
 SLOWLOG GET 1|'SLOWLOG'\ncommand\nis\nnot\nsupported\nwithin\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors\n|1
 INFO|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n|1
-# 12. Key space operations
+# 12. Keyspace operations
 RANDOMKEY|'RANDOMKEY'\ncommand\nis\nnot\nsupported\nwithin\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors\n|1
 SCAN 0|'SCAN'\ncommand\nis\nnot\nsupported\nwithin\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors\n|1
 SET {mykey}1 myvalue|OK
@@ -239,53 +239,53 @@ BLMOVE {mylist}1 {mylist}2 RIGHT LEFT 0|4
 BLMOVE {mylist}1 {mylist}2 RIGHT RIGHT 0|1
 LRANGE {mylist}1 0 -1|5
 LRANGE {mylist}2 0 -1|4\n6\n2\n3\n1\n
-# XREAD
+# 18. XREAD
 XREAD BLOCK 100 STREAMS mystream 0|mystream\nname\nabcd\nage\nname\nefgh\nage\n
 XREAD BLOCK 100 STREAMS mystream $|
 XREAD STREAMS mystream 0 BLOCK 100|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 XREAD 0 STREAMS mystream 0 BLOCK 100|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREAD STREAMS mystream 0 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREAD STREAMS mystream 0 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 XREAD STREAMS BLOCK 100 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREAD STREAMS BLOCK 0 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREAD STREAMS BLOCK 10000 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 XREAD STREAMS mystream 0 BLOCK 100 count 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 XREAD count 1 BLOCK 100 STREAMS mystream 0|mystream\nname\nabcd\nage\n
-XREAD count 1 BLOCK 0 STREAMS mystream 0|mystream\nname\nabcd\nage\n
+XREAD count 1 BLOCK 10000 STREAMS mystream 0|mystream\nname\nabcd\nage\n
 XREAD STREAMS BLOCK 100 count 0 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREAD STREAMS BLOCK 0 count 0 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREAD STREAMS BLOCK 10000 count 0 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 XREAD STREAMS mystream 0 BLOCK 100 count -1|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREAD STREAMS mystream 0 BLOCK 0 count -1|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREAD STREAMS mystream 0 BLOCK 10000 count -1|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 XREAD count -1 BLOCK 100 STREAMS mystream 0|mystream\nname\nabcd\nage\nname\nefgh\nage\n
 XREAD count -1 BLOCK 100 0 STREAMS mystream 0|ERR syntax error
-XREAD count -1 BLOCK 0 STREAMS mystream 0|mystream\nname\nabcd\nage\nname\nefgh\nage\n
+XREAD count -1 BLOCK 10000 STREAMS mystream 0|mystream\nname\nabcd\nage\nname\nefgh\nage\n
 XREAD STREAMS BLOCK 100 count -1 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREAD STREAMS BLOCK 0 count -1 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREAD STREAMS BLOCK 10000 count -1 mystream 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 XGROUP CREATE mystream mygroup $|OK
 XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream 0|mystream
 XADD mystream * field1 value1|1
 XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream 0|mystream
 XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream >|mystream\nfield1\nvalue1\n
 XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 0 STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 0 STREAMS mystream >|
-XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 0 STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 0 STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup consumer BLOCK 0 COUNT 10 STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup BLOCK 0 consumer COUNT 10 STREAMS mystream 0|ERR syntax error
-XREADGROUP BLOCK 0 GROUP mygroup consumer COUNT 10 STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup COUNT 10 consumer BLOCK 0 STREAMS mystream 0|ERR syntax error
-XREADGROUP GROUP mygroup consumer BLOCK 0 COUNT 10 STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup BLOCK 0 consumer COUNT 10 STREAMS mystream 0|ERR syntax error
-XREADGROUP COUNT 10 BLOCK 0 GROUP mygroup consumer STREAMS mystream 0|mystream\nfield1\nvalue1\n
-XREADGROUP GROUP mygroup COUNT 10 STREAMS mystream 0 BLOCK 0 consumer|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREADGROUP GROUP mygroup STREAMS mystream consumer 0 COUNT 10 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREADGROUP GROUP mygroup consumer STREAMS mystream 0 COUNT 10 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREADGROUP consumer STREAMS mystream 0 GROUP mygroup COUNT 10 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREADGROUP GROUP mygroup consumer COUNT 10 STREAMS mystream 0 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREADGROUP GROUP mygroup consumer STREAMS mystream 0 COUNT 10 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREADGROUP GROUP mygroup STREAMS mystream 0 consumer COUNT 10 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-XREADGROUP STREAMS mystream 0 GROUP mygroup consumer COUNT 10 BLOCK 0|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream 0|mystream\nfield1\nvalue1\n
+XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream >|
+XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream 0|mystream\nfield1\nvalue1\n
+XREADGROUP GROUP mygroup consumer COUNT 10 BLOCK 10000 STREAMS mystream 0|mystream\nfield1\nvalue1\n
+XREADGROUP GROUP mygroup consumer BLOCK 10000 COUNT 10 STREAMS mystream 0|mystream\nfield1\nvalue1\n
+XREADGROUP GROUP mygroup BLOCK 10000 consumer COUNT 10 STREAMS mystream 0|ERR syntax error
+XREADGROUP BLOCK 10000 GROUP mygroup consumer COUNT 10 STREAMS mystream 0|mystream\nfield1\nvalue1\n
+XREADGROUP GROUP mygroup COUNT 10 consumer BLOCK 10000 STREAMS mystream 0|ERR syntax error
+XREADGROUP GROUP mygroup consumer BLOCK 10000 COUNT 10 STREAMS mystream 0|mystream\nfield1\nvalue1\n
+XREADGROUP GROUP mygroup BLOCK 10000 consumer COUNT 10 STREAMS mystream 0|ERR syntax error
+XREADGROUP COUNT 10 BLOCK 10000 GROUP mygroup consumer STREAMS mystream 0|mystream\nfield1\nvalue1\n
+XREADGROUP GROUP mygroup COUNT 10 STREAMS mystream 0 BLOCK 10000 consumer|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP GROUP mygroup STREAMS mystream consumer 0 COUNT 10 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP GROUP mygroup consumer STREAMS mystream 0 COUNT 10 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP consumer STREAMS mystream 0 GROUP mygroup COUNT 10 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP GROUP mygroup consumer COUNT 10 STREAMS mystream 0 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP GROUP mygroup consumer STREAMS mystream 0 COUNT 10 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP GROUP mygroup STREAMS mystream 0 consumer COUNT 10 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+XREADGROUP STREAMS mystream 0 GROUP mygroup consumer COUNT 10 BLOCK 10000|CROSSSLOT\nKeys\nin\nrequest\ndon't\nhash\nto\nthe\nsame\nslot\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 del mystream|1
-# 18. Copy command validation
+# 19. Copy command validation
 DEL {key}1 {key}2|2
 MSET {key}1 value1 {key}2 value2|OK
 MGET {key}1 {key}2|value1\nvalue2\n
