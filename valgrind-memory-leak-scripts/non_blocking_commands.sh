@@ -10,7 +10,7 @@ PROXY_CONF="${PROXY_CONF:-$(dirname "${0}")/proxy.conf}"
 LOG_FILE="$(dirname "${0}")/proxy_valgrind_test.log"
 VALGRIND_OPTS="--leak-check=full --show-leak-kinds=all --log-file=${LOG_FILE}"
 MEMORY_LEAK_REPORT="memory_leak_report_non_blocking_commands.txt"
-
+TEST_ITERATIONS=10
 export EXIT_ON_ERROR=${EXIT_ON_ERROR:-1}
 ## End user editable variables
 # shellcheck source=/dev/null
@@ -45,7 +45,7 @@ run_test_group() {
     group_name="$(head -n 1 "${test_group}" | sed 's|# ||g')"
     log "INFO: Running test group: $group_name"
 
-    valgrind ${VALGRIND_OPTS} "${PROXY_BINARY}" "${PROXY_CONF}" >build_output_${group_name}.log 2>&1 &
+    valgrind ${VALGRIND_OPTS} "${PROXY_BINARY}" "${PROXY_CONF}" >proxy_${group_name}.log 2>&1 &
     local proxy_pid=$!
     if ! check_valkey_ping; then
         log "ERROR: valkey did not respond in time"

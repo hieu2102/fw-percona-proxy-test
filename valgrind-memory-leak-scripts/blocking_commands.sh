@@ -41,7 +41,7 @@ run_test_group() {
 
     log "INFO: Running test group: $group_name"
 
-    valgrind ${VALGRIND_OPTS} "${PROXY_BINARY}" "${PROXY_CONF}" >build_output_${group_name}.log 2>&1 &
+    valgrind ${VALGRIND_OPTS} "${PROXY_BINARY}" "${PROXY_CONF}" >proxy_${group_name}.log 2>&1 &
     local proxy_pid=$!
 
     if ! check_valkey_ping; then
