@@ -5,7 +5,7 @@ metadata:
   name: benchmark-cluster
 spec:
   shards: 3
-  replicasPerShard: 0
+  replicasPerShard: 1
   acl:
     users:
       - name: default

@@ -26,8 +26,11 @@ benchmark=(valkey-benchmark -h "$2" -p "$3" --rps "$4" -c "$5" --csv)
 if [[ -n $1 ]]; then
     benchmark+=(-a "$1")
 fi
-if [[ -n ${BENCHMARK_REQUESTS:-} ]]; then
+f [[ -n ${BENCHMARK_REQUESTS:-} ]]; then
     benchmark+=(-n "$BENCHMARK_REQUESTS")
+else
+    # Size each run by wall-clock time (requests = rate x duration), since -l would block the result check below.
+    benchmark+=(-n "$(($4 * ${BENCHMARK_DURATION:-1800}))")
 fi
 result_prefix=$6
 commands_file=$7
@@ -137,14 +140,25 @@ for index in "${!pids[@]}"; do
     rps=
     p50=
     if ((result == 0)); then
+        rps_back= p50_back=
         while IFS= read -r line; do
-            [[ $line == '"'* && $line != '"test","rps",'* ]] || continue
-            # Read metric columns from the end because command titles can contain commas.
+            [[ $line == '"'* ]] || continue
             IFS=, read -r -a fields <<<"$line"
             count=${#fields[@]}
-            if ((count >= 8)); then
-                rps=${fields[count - 7]//\"/}
-                p50=${fields[count - 4]//\"/}
+            if [[ $line == '"test","rps",'* ]]; then
+                # Locate columns by header name. Only the title can contain commas,
+                # so count positions from the end of each data row.
+                for i in "${!fields[@]}"; do
+                    case ${fields[i]} in
+                    '"rps"') rps_back=$((count - i)) ;;
+                    '"p50_latency_ms"') p50_back=$((count - i)) ;;
+                    esac
+                done
+                continue
+            fi
+            if [[ -n $rps_back && -n $p50_back ]] && ((count >= rps_back && count >= p50_back)); then
+                rps=${fields[count - rps_back]//\"/}
+                p50=${fields[count - p50_back]//\"/}
             fi
         done <"${logs[index]}"
     fi

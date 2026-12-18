@@ -85,4 +85,24 @@ done
 printf "${CYAN} waiting for benchmarking processes to complete...${NC}\n"
 wait
 printf "${GREEN} benchmark completed, view result in '${OUTPUT_FILENAME}'${NC}\n"
+status=0
+run_benchmark() {
+  printf "${BLUE}Running benchmark for${NC}"
+  printf ' %q' "$@"
+  printf '\n'
+  set -o pipefail
+  "${benchmark[@]}" --rps "$REQUESTS" -c "$CONNECTIONS" --csv -- "$@" 2> >(grep -v "WARNING: Could not fetch server CONFIG" >&2) | tail -1 >>"${OUTPUT_FILENAME}"
+}
+
+pids=()
+for cmd in "${commands[@]}"; do
+  eval run_benchmark $cmd &
+  pids+=("$!")
+  sleep 2
+done
+printf "${CYAN} waiting for benchmarking processes to complete...${NC}\n"
+for pid in "${pids[@]}"; do
+  wait "$pid" || status=1
+done
+printf "${GREEN} benchmark completed, view result in '${OUTPUT_FILENAME}'${NC}\n"
 exit "$status"
