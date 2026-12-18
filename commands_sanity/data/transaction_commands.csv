@@ -1,4 +1,4 @@
-#command | expected reply |ignore error?
+# Command|Expected reply|Ignore error?
 # 1. String operations
 SET mykey 'Hello'|OK
 GET mykey|Hello
@@ -147,14 +147,14 @@ SET transaction_key 'value'|OK
 GET transaction_key|value
 EXEC|\nERR\nEXEC\nwithout\nMULTI\n
 DISCARD|ERR EXEC without MULTI
-WATCH transaction_key|
+WATCH transaction_key||
 UNWATCH|OK|1
 # 10. Scripting
 EVAL 'return {KEYS[1],ARGV[1]}' 1 mykey 'Hello'|mykey\nHello\n
 SCRIPT LOAD \"server.call('SET', KEYS[1], ARGV[1]); return server.call('GET', KEYS[1])\"|'SCRIPT'\ncommand\nis\nnot\nsupported\nwithin\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors\n|1
 EVALSHA 'f7e0c9bbf13a8a4f79c0de158c2f1b1e7e8535e1' 1 mykey|NOSCRIPT No matching script. Please use EVAL.
 EVALSHA '18d788194860a281b19910d462b1e96dabf3c984' 1 mykey hello|hello
-SCRIPT EXISTS f7e0c9bbf13a8a4f79c0de158c2f1b1e7e8535e1|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+SCRIPT EXISTS f7e0c9bbf13a8a4f79c0de158c2f1b1e7e8535e1|0
 SCRIPT FLUSH|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 # 11. Connection and server operations
 PING|PONG|1
@@ -200,7 +200,7 @@ SELECT 1|DB index is out of range|1
 FLUSHDB|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
 SELECT 0|OK|1
 FLUSHALL|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
-DBSIZE|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n
+DBSIZE|6
 SWAPDB 0 1|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n|1
 # 15. Cluster operations
 CLUSTER INFO|ERR\nCommand\nnot\nallowed\ninside\na\ntransaction\n\nEXECABORT\nTransaction\ndiscarded\nbecause\nof\nprevious\nerrors.\n

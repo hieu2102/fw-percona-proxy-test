@@ -9,3 +9,27 @@ pubsub numsub {channel}test_pubsub|{channel}test_pubsub\n0|0
 pubsub numpat|0|0
 PUBLISH {channel}test_pubsub Hello|0|0
 SUBSCRIBE {channel}test_pubsub|subscribe\n{channel}test_pubsub\n1|0
+# Valkey 8.1 client and command log
+CLIENT IMPORT-SOURCE OFF|OK|0|1
+COMMANDLOG GET 1 slow||1
+COMMANDLOG HELP||1
+COMMANDLOG LEN slow||1
+COMMANDLOG RESET slow||1|1
+# Valkey 9.0 and 9.1 cluster commands
+CLUSTER GETSLOTMIGRATIONS||1|1
+CLUSTERSCAN 0 COUNT 1||1|1
+# Slot migration and replication commands require a dedicated cluster setup.
+CLUSTER CANCELSLOTMIGRATIONS||1|1
+CLUSTER FLUSHSLOT 0||1|1
+CLUSTER MIGRATESLOTS SLOTSRANGE 0 0 NODE 0000000000000000000000000000000000000000||1|1
+CLUSTER SYNCSLOTS ACK||1|1
+# Valkey 9.2 ACL, configuration, and hot key commands
+ACL DIGEST||1|1
+ACL GETROLE fw-sanity-role||1|1
+ACL ROLES||1|1
+ACL SETROLE fw-sanity-role +ping||1|1
+ACL DELROLE fw-sanity-role||1|1
+CONFIG INFO maxmemory||1|1
+HOTKEYS GET||1
+HOTKEYS HELP||1
+HOTKEYS RESET||1|1

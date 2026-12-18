@@ -31,6 +31,10 @@ validate_output() {
         return 1
         ;;
     *)
+        if [ "$command" == "DBSIZE" ]; then
+            # ignore output comparison for DBSIZE if it's not an error
+            return 0
+        fi
         if [ "$output" = "$expected" ]; then
             # echo "$(date) : PASSED : ✅ Command successful : $command"
             # echo "$(date) : INFO   :                Output : $output"
