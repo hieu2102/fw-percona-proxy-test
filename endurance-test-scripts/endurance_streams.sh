@@ -24,6 +24,7 @@ commands=(
   'XTRIM "$stream_key" MAXLEN 1000'
   'XGROUP SETID "$stream_key" "$group" 0'
   'EVAL "$lua_script" 1 "$string_key" myvalue'
+  'MSET "{$string_key}:a" v1 "{$string_key}:b" v2'
   'SCRIPT LOAD "$lua_script"'
   'EVALSHA "$script_id" 1 "$string_key" myvalue'
 )
@@ -69,22 +70,6 @@ entry_id=$("${cli[@]}" XADD "$stream_key" '*' field1 value1 2>&1) || {
 # truncate old benchmark result
 echo "" >"${OUTPUT_FILENAME}"
 
-status=0
-run_benchmark() {
-  printf "${BLUE}Running benchmark for${NC}"
-  printf ' %q' "$@"
-  printf '\n'
-  "${benchmark[@]}" --rps "$REQUESTS" -c "$CONNECTIONS" --csv -- "$@" 2> >(grep -v "WARNING: Could not fetch server CONFIG" >&2) | tail -1 >>"${OUTPUT_FILENAME}" || status=1
-  # printf "${GREEN} benchmark for '$@' completed${NC}"
-}
-
-for cmd in "${commands[@]}"; do
-  eval run_benchmark $cmd &
-  sleep 2
-done
-printf "${CYAN} waiting for benchmarking processes to complete...${NC}\n"
-wait
-printf "${GREEN} benchmark completed, view result in '${OUTPUT_FILENAME}'${NC}\n"
 status=0
 run_benchmark() {
   printf "${BLUE}Running benchmark for${NC}"

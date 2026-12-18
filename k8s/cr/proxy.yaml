@@ -31,8 +31,6 @@ spec:
         - name: config
           configMap:
             name: proxy-cm
-      imagePullSecrets:
-        - name: dell-demo
       containers:
         - name: proxy
           image: valkey-proxy:latest
