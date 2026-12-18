@@ -14,7 +14,7 @@ fi
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 script_name="${0##*/}"
 TEST_CASES_FILE="${script_dir}/data/${script_name/.sh/.csv}"
-TEST_CASES_FILE_2="${TEST_CASES_FILE/_valkey8/}"
+TEST_CASES_FILE_2="${TEST_CASES_FILE/_valkey9/}"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'

@@ -218,7 +218,7 @@ function test_client_list_filters() {
 }
 
 # NEW: Valkey 8 specific tests
-function valkey8_new_features() {
+function valkey9_new_features() {
     test_set_ifeq
     test_multi_watch_nested
     test_scan_invalid_type
@@ -230,6 +230,6 @@ function valkey8_new_features() {
 
 #MAIN
 ${VALKEY_CMD} flushall SYNC 2>/dev/null | grep -v option | grep -wq OK
-valkey8_new_features
+valkey9_new_features
 ${VALKEY_CMD} flushall SYNC 2>/dev/null | grep -v option | grep -wq OK
 time_calculation
